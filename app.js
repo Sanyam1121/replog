@@ -148,7 +148,7 @@ function toggleSet(tr){
   const otherPR=ex.sets.some((o,i)=>i!==si&&o.pr&&e1rm(o.w,o.r)>=now);
   s.pr=!!(best&&now>best&&s.w>0&&!otherPR);
   if(s.pr){ex.sets.forEach((o,i)=>{if(i!==si&&o.pr&&e1rm(o.w,o.r)<now)o.pr=false});toast('★ New personal best on '+x.name+': about '+wtxt(Math.round(now*2)/2)+' for one rep',3200);buzz([60,40,60])}
-  save();renderWorkout();startRest(x.rest||D.settings.rest);
+  save();renderWorkout();startRest(restFor(x));
 }
 function exMenu(ei){
   const x=exById(D.active.ex[ei].eid);
@@ -195,9 +195,10 @@ function pickExercise(cb){
 }
 $('finishWo').onclick=()=>{
   const a=D.active;
-  a.ex=a.ex.map(e=>({...e,sets:e.sets.filter(s=>s.done)})).filter(e=>e.sets.length);
-  if(!a.ex.length){if(confirm('No sets were ticked off. Discard this workout?')){D.active=null;stopRest();save();renderWorkout()}return}
-  a.end=Date.now();D.workouts.push(a);D.active=null;stopRest();releaseAwake();saveNow();
+  // only drop the unticked sets once we know the workout is really finishing, so Cancel leaves everything as it was
+  const kept=a.ex.map(e=>({...e,sets:e.sets.filter(s=>s.done)})).filter(e=>e.sets.length);
+  if(!kept.length){if(confirm('No sets were ticked off. Discard this workout?')){D.active=null;stopRest();releaseAwake();save();renderWorkout()}return}
+  a.ex=kept;a.end=Date.now();D.workouts.push(a);D.active=null;stopRest();releaseAwake();saveNow();
   summary(a,true);renderWorkout();
 };
 $('discardWo').onclick=()=>{if(confirm('Discard this workout? Nothing will be saved.')){D.active=null;stopRest();releaseAwake();save();renderWorkout()}};
@@ -222,6 +223,8 @@ function tick(){if(D.active)$('woClock').textContent=(()=>{const s=Math.floor((D
 setInterval(tick,1000);
 
 /* ---------- rest timer ---------- */
+// each exercise's rest is set for the standard 90 s default; the user's default scales all of them (big lifts stay longer)
+const restFor=x=>Math.max(15,Math.min(600,Math.round((x.rest||90)*D.settings.rest/90/5)*5));
 let rest={end:0,len:0,t:null,beeped:false};
 function startRest(sec){
   stopRest();rest={end:Date.now()+sec*1000,len:sec,t:setInterval(restTick,250),beeped:false};
@@ -349,7 +352,7 @@ $('setBtn').onclick=()=>{
       const seg=()=>$('unitSeg').querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.u===st.unit));seg();
       $('unitSeg').onclick=e=>{const b=e.target.closest('[data-u]');if(!b)return;st.unit=b.dataset.u;save();seg();$('barIn').value=toDisp(st.bar);el.querySelector('label[for=barIn]').textContent='Barbell weight ('+U()+')'};
       $('restIn').onchange=()=>{st.rest=Math.max(15,Math.min(600,+$('restIn').value||90));save()};
-      $('barIn').onchange=()=>{const v=fromDisp($('barIn').value);if(v>=0)st.bar=v;save()};
+      $('barIn').onchange=()=>{const v=fromDisp($('barIn').value);if(v!=null&&v>=0)st.bar=v;else $('barIn').value=toDisp(st.bar);save()};
       $('expJson').onclick=()=>download('replog-backup-'+new Date().toISOString().slice(0,10)+'.json',JSON.stringify(D),'application/json');
       $('expCsv').onclick=()=>{
         const rows=[['date','workout','exercise','set','weight_'+U(),'reps','personal_best']];
