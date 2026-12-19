@@ -79,6 +79,7 @@ function renderWorkout(){
     const wk=D.workouts.filter(w=>w.start>Date.now()-7*864e5).length;
     const h=new Date().getHours();$('hello').textContent=h<12?'Morning. Ready to train?':h<17?'Ready to train?':'Evening session?';
     $('weekLine').textContent=D.workouts.length?(wk===0?'No workouts in the last 7 days yet.':wk===1?'1 workout in the last 7 days.':wk+' workouts in the last 7 days.'):'Log your first workout. Everything stays on this phone.';
+    drawStreak();
     $('repeatLast').hidden=!D.workouts.length;
     if(D.workouts.length)$('repeatLast').textContent='Repeat '+D.workouts[D.workouts.length-1].name;
     $('planCards').innerHTML=plansAll().slice(0,4).map(planCard).join('');
@@ -86,6 +87,20 @@ function renderWorkout(){
   }
   $('woName').value=a.name;tick();
   $('exList').innerHTML=a.ex.map((e,ei)=>exCard(e,ei)).join('')||'<p class="empty">Add your first exercise.</p>';
+}
+// last 7 days as a strip of day dots, plus how many weeks in a row had at least one workout
+function weekStart(t){const d=new Date(t);d.setHours(0,0,0,0);d.setDate(d.getDate()-((d.getDay()+6)%7));return d.getTime()}
+function drawStreak(){
+  const el=$('streak');if(!D.workouts.length){el.hidden=true;return}
+  const days=[],today=new Date();today.setHours(0,0,0,0);
+  const trained=new Set(D.workouts.map(w=>{const d=new Date(w.start);d.setHours(0,0,0,0);return d.getTime()}));
+  for(let i=6;i>=0;i--){const d=new Date(today);d.setDate(d.getDate()-i);days.push({t:d.getTime(),l:'MTWTFSS'[(d.getDay()+6)%7],on:trained.has(d.getTime()),today:i===0})}
+  const weeks=new Set(D.workouts.map(w=>weekStart(w.start)));
+  let wk=weekStart(Date.now()),n=0;if(!weeks.has(wk))wk-=7*864e5;
+  while(weeks.has(wk)){n++;wk=weekStart(wk-3*864e5)}
+  el.hidden=false;
+  el.innerHTML='<div class="days">'+days.map(d=>'<span class="d'+(d.on?' on':'')+(d.today?' today':'')+'"><i></i>'+d.l+'</span>').join('')+'</div>'+
+    (n>=2?'<b class="wk">🔥 '+n+' weeks in a row</b>':n===1?'<b class="wk">1 week going. Train next week to start a streak.</b>':'<b class="wk">Train this week to start a streak.</b>');
 }
 function exCard(e,ei){
   const x=exById(e.eid),last=lastFor(e.eid,D.active.id);
@@ -211,6 +226,7 @@ function summary(w,fresh){
   sheet('<h2>'+(fresh?'Workout saved':esc(w.name))+'</h2><p class="hint">'+fmtDay(w.start)+' · '+esc(w.name)+'</p><div class="sumgrid"><div><b>'+fmtDur(s.dur)+'</b><small>time</small></div><div><b>'+s.sets+'</b><small>sets</small></div><div><b>'+Math.round(toDisp(s.vol)).toLocaleString('en-IN')+'</b><small>'+U()+' lifted</small></div></div>'+
     (s.prs?'<p>★ '+s.prs+' new personal best'+(s.prs>1?'s':'')+'</p>':'')+
     w.ex.map(e=>{const x=exById(e.eid);return '<p><b>'+esc(x.name)+'</b><br><span class="hint">'+e.sets.map(z=>setTxt(z,x.bw)+(z.pr?' ★':'')).join(' · ')+(x.bw?'':' '+U())+'</span></p>'}).join('')+
+    '<a class="wa" target="_blank" rel="noopener" href="https://wa.me/?text='+encodeURIComponent('💪 '+w.name+' done: '+fmtDur(s.dur)+', '+s.sets+' sets, '+Math.round(toDisp(s.vol)).toLocaleString('en-IN')+' '+U()+' lifted'+(s.prs?', '+s.prs+' new personal best'+(s.prs>1?'s':''):'')+'\n'+w.ex.map(e=>{const x=exById(e.eid);return '• '+x.name+': '+e.sets.map(z=>setTxt(z,x.bw)).join(', ')}).join('\n')+'\n(logged with RepLog)')+'">Share on WhatsApp</a>'+
     '<div class="row"><button class="ghost" id="saveTpl">Save as my plan</button>'+(fresh?'':'<button class="ghost danger" id="delWo">Delete</button>')+'<button class="small" id="okSum" style="margin-left:auto">Done</button></div>',el=>{
       $('okSum').onclick=closeSheet;
       $('saveTpl').onclick=()=>{const nm=prompt('Name this plan',w.name);if(!nm)return;D.templates.unshift({id:'t'+Date.now().toString(36),name:nm.slice(0,40),ex:w.ex.map(e=>({eid:e.eid,sets:e.sets.map(z=>({r:z.r}))}))});save();toast('Saved to Plans')};
